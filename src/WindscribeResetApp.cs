@@ -35,7 +35,7 @@ namespace WindscribeReset
             {
                 Application app = new Application();
                 app.DispatcherUnhandledException += delegate(object s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e) {
-                    MessageBox.Show(e.Exception.Message, "خطا", MessageBoxButton.OK, MessageBoxImage.Error);
+                    MessageBox.Show(e.Exception.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
                     e.Handled = true;
                 };
                 MainWindow win = new MainWindow();
@@ -43,7 +43,7 @@ namespace WindscribeReset
             }
             catch (Exception ex)
             {
-                MessageBox.Show(ex.Message, "خطا", MessageBoxButton.OK, MessageBoxImage.Error);
+                MessageBox.Show(ex.Message, "Error", MessageBoxButton.OK, MessageBoxImage.Error);
             }
         }
     }
@@ -62,13 +62,22 @@ namespace WindscribeReset
         private static readonly Color ColMuted = Color.FromRgb(148, 163, 184);
         private static readonly Color ColText = Color.FromRgb(226, 232, 240);
 
+        private static readonly FontFamily FontEn = new FontFamily("Segoe UI Variable Text, Segoe UI, Tahoma");
+        private static readonly FontFamily FontFa = new FontFamily("Yekan Bakh FaNum, Yekan Bakh, IRANSansX, Segoe UI, Tahoma");
+
+        private Border rootBorder;
+        private Grid mainGrid;
         private Border titleBar;
+        private TextBlock txtAppTitle;
+        private Button btnLang;
         private Button btnMin;
         private Button btnClose;
         private Button btnRefresh;
 
+        private TextBlock lblAccountKey;
         private Ellipse dotAccount;
         private TextBlock txtAccountStatus;
+        private TextBlock lblRegistryKey;
         private Ellipse dotRegistry;
         private TextBlock txtRegistryStatus;
 
@@ -89,9 +98,17 @@ namespace WindscribeReset
         private string appDir = null;
         private string repoDir = null;
         private string cleanerScriptPath = null;
+
         private bool isWorking = false;
         private bool isRefreshing = false;
         private bool logsVisible = false;
+        private bool isPersian = false; // Default: English
+
+        // Cached status state for instant language switching
+        private string lastStatusCode = "checking";
+        private string lastConnLocation = "";
+        private bool lastRegistryLocked = false;
+        private string lastStepCode = "ready";
 
         private const string XamlLayout = @"
 <Grid xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation'
@@ -113,6 +130,37 @@ namespace WindscribeReset
                         <ControlTemplate.Triggers>
                             <Trigger Property='IsMouseOver' Value='True'>
                                 <Setter TargetName='bd' Property='Background' Value='#1E293B'/>
+                                <Setter Property='Foreground' Value='#F8FAFC'/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType='Button' x:Key='LangBtn'>
+            <Setter Property='Background' Value='#161B26'/>
+            <Setter Property='Foreground' Value='#94A3B8'/>
+            <Setter Property='BorderBrush' Value='#263042'/>
+            <Setter Property='BorderThickness' Value='1'/>
+            <Setter Property='Padding' Value='8,3'/>
+            <Setter Property='Height' Value='24'/>
+            <Setter Property='FontSize' Value='10.5'/>
+            <Setter Property='FontWeight' Value='Bold'/>
+            <Setter Property='Cursor' Value='Hand'/>
+            <Setter Property='Template'>
+                <Setter.Value>
+                    <ControlTemplate TargetType='Button'>
+                        <Border x:Name='bd' Background='{TemplateBinding Background}'
+                                BorderBrush='{TemplateBinding BorderBrush}'
+                                BorderThickness='{TemplateBinding BorderThickness}'
+                                CornerRadius='6' Padding='{TemplateBinding Padding}'>
+                            <ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property='IsMouseOver' Value='True'>
+                                <Setter TargetName='bd' Property='Background' Value='#1E293B'/>
+                                <Setter TargetName='bd' Property='BorderBrush' Value='#38BDF8'/>
                                 <Setter Property='Foreground' Value='#F8FAFC'/>
                             </Trigger>
                         </ControlTemplate.Triggers>
@@ -147,6 +195,7 @@ namespace WindscribeReset
 
         <Style TargetType='Button' x:Key='PrimaryBtn'>
             <Setter Property='Foreground' Value='#052E16'/>
+            <Setter Property='FontWeight' Value='Bold'/>
             <Setter Property='Cursor' Value='Hand'/>
             <Setter Property='Template'>
                 <Setter.Value>
@@ -237,10 +286,10 @@ namespace WindscribeReset
         </Style>
     </Grid.Resources>
 
-    <Border CornerRadius='12' Background='#0F131B' BorderBrush='#1E2634' BorderThickness='1'
-            TextElement.FontFamily='Yekan Bakh FaNum, Yekan Bakh, IRANSansX, Segoe UI, Tahoma'
-            TextElement.FontWeight='Bold'>
-        <Grid FlowDirection='RightToLeft'>
+    <Border x:Name='RootBorder' CornerRadius='12' Background='#0F131B' BorderBrush='#1E2634' BorderThickness='1'
+            TextElement.FontFamily='Segoe UI Variable Text, Segoe UI, Tahoma'
+            TextElement.FontWeight='SemiBold'>
+        <Grid x:Name='MainGrid' FlowDirection='LeftToRight'>
             <Grid.RowDefinitions>
                 <RowDefinition Height='46'/>
                 <RowDefinition Height='Auto'/>
@@ -254,13 +303,16 @@ namespace WindscribeReset
                 <Grid>
                     <StackPanel Orientation='Horizontal' VerticalAlignment='Center'>
                         <Path Data='M12,2 L4,5.5 V11.5 C4,16.5 7.4,21 12,22.5 C16.6,21 20,16.5 20,11.5 V5.5 L12,2 Z'
-                              Fill='#10B981' Width='16' Height='16' Stretch='Uniform' Margin='0,0,8,0'/>
-                        <TextBlock Text='ریست ویندسکرایب' FontSize='14' Foreground='#F1F5F9' VerticalAlignment='Center'/>
+                              Fill='#10B981' Width='15' Height='15' Stretch='Uniform' Margin='0,0,8,0'/>
+                        <TextBlock x:Name='TxtAppTitle' Text='Windscribe Reset' FontSize='13.5' FontWeight='Bold' Foreground='#F1F5F9' VerticalAlignment='Center'/>
                     </StackPanel>
 
-                    <StackPanel Orientation='Horizontal' HorizontalAlignment='Right' VerticalAlignment='Center' FlowDirection='LeftToRight'>
-                        <Button x:Name='BtnClose' Style='{StaticResource CloseBtn}' Content='✕' FontSize='11'/>
-                        <Button x:Name='BtnMin' Style='{StaticResource WinBtn}' Content='─' FontSize='11' Margin='2,0'/>
+                    <StackPanel Orientation='Horizontal' HorizontalAlignment='Right' VerticalAlignment='Center'>
+                        <Button x:Name='BtnLang' Style='{StaticResource LangBtn}' Content='FA' Margin='0,0,8,0'/>
+                        <StackPanel Orientation='Horizontal' FlowDirection='LeftToRight'>
+                            <Button x:Name='BtnMin' Style='{StaticResource WinBtn}' Content='─' FontSize='11' Margin='0,0,2,0'/>
+                            <Button x:Name='BtnClose' Style='{StaticResource CloseBtn}' Content='✕' FontSize='11'/>
+                        </StackPanel>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -280,16 +332,16 @@ namespace WindscribeReset
 
                     <StackPanel Grid.Row='0' Grid.Column='0' Orientation='Horizontal' VerticalAlignment='Center'>
                         <Ellipse x:Name='DotAccount' Width='8' Height='8' Fill='#64748B' Margin='0,0,8,0'/>
-                        <TextBlock Text='اکانت:' FontSize='12' Foreground='#94A3B8' Margin='0,0,6,0'/>
-                        <TextBlock x:Name='TxtAccountStatus' Text='در حال بررسی...' FontSize='12' Foreground='#E2E8F0' TextTrimming='CharacterEllipsis'/>
+                        <TextBlock x:Name='LblAccountKey' Text='Account:' FontSize='12' Foreground='#94A3B8' Margin='0,0,6,0'/>
+                        <TextBlock x:Name='TxtAccountStatus' Text='Checking...' FontSize='12' Foreground='#E2E8F0' TextTrimming='CharacterEllipsis'/>
                     </StackPanel>
 
-                    <Button x:Name='BtnRefresh' Grid.Row='0' Grid.Column='1' Style='{StaticResource WinBtn}' Content='↻' FontSize='14' ToolTip='بروزرسانی'/>
+                    <Button x:Name='BtnRefresh' Grid.Row='0' Grid.Column='1' Style='{StaticResource WinBtn}' Content='↻' FontSize='14'/>
 
                     <StackPanel Grid.Row='2' Grid.Column='0' Grid.ColumnSpan='2' Orientation='Horizontal' VerticalAlignment='Center'>
                         <Ellipse x:Name='DotRegistry' Width='8' Height='8' Fill='#64748B' Margin='0,0,8,0'/>
-                        <TextBlock Text='وضعیت رجیستری:' FontSize='12' Foreground='#94A3B8' Margin='0,0,6,0'/>
-                        <TextBlock x:Name='TxtRegistryStatus' Text='در حال بررسی...' FontSize='12' Foreground='#E2E8F0'/>
+                        <TextBlock x:Name='LblRegistryKey' Text='Registry:' FontSize='12' Foreground='#94A3B8' Margin='0,0,6,0'/>
+                        <TextBlock x:Name='TxtRegistryStatus' Text='Checking...' FontSize='12' Foreground='#E2E8F0'/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -297,19 +349,19 @@ namespace WindscribeReset
             <!-- Primary Action + Thin Progress -->
             <StackPanel Grid.Row='2' Margin='16,0,16,12'>
                 <Button x:Name='BtnStart' Style='{StaticResource PrimaryBtn}'>
-                    <TextBlock x:Name='TxtStartLabel' Text='شروع عملیات' FontSize='14'/>
+                    <TextBlock x:Name='TxtStartLabel' Text='Reset Windscribe' FontSize='13.5'/>
                 </Button>
 
                 <ProgressBar x:Name='PbMain' Style='{StaticResource CleanProgress}' Height='4' Value='0' Maximum='100' Margin='0,12,0,6' FlowDirection='LeftToRight'/>
-                <TextBlock x:Name='TxtStepStatus' Text='آماده' FontSize='11.5' Foreground='#94A3B8' HorizontalAlignment='Center'/>
+                <TextBlock x:Name='TxtStepStatus' Text='Ready' FontSize='11.5' Foreground='#94A3B8' HorizontalAlignment='Center'/>
             </StackPanel>
 
             <!-- Footer Options -->
             <Grid Grid.Row='3' Margin='16,0,16,14'>
-                <CheckBox x:Name='ChkBackup' Style='{StaticResource MinimalCheck}' IsChecked='True' Content='ذخیره بکاپ رجیستری' HorizontalAlignment='Left' VerticalAlignment='Center'/>
+                <CheckBox x:Name='ChkBackup' Style='{StaticResource MinimalCheck}' IsChecked='True' Content='Save registry backup' HorizontalAlignment='Left' VerticalAlignment='Center'/>
                 <StackPanel Orientation='Horizontal' HorizontalAlignment='Right' VerticalAlignment='Center'>
-                    <Button x:Name='BtnOpenBackups' Style='{StaticResource TextLink}' Content='پوشه بکاپ' Margin='0,0,10,0'/>
-                    <Button x:Name='BtnToggleLogs' Style='{StaticResource TextLink}' Content='جزئیات'/>
+                    <Button x:Name='BtnOpenBackups' Style='{StaticResource TextLink}' Content='Backups' Margin='0,0,10,0'/>
+                    <Button x:Name='BtnToggleLogs' Style='{StaticResource TextLink}' Content='Details'/>
                 </StackPanel>
             </Grid>
 
@@ -317,7 +369,7 @@ namespace WindscribeReset
             <Border x:Name='LogPanel' Grid.Row='4' Margin='16,0,16,16' Background='#0A0D13' BorderBrush='#1E2634' BorderThickness='1' CornerRadius='8' Padding='10' Visibility='Collapsed'>
                 <RichTextBox x:Name='RtbLog' Background='Transparent' Foreground='#CBD5E1'
                              BorderThickness='0' IsReadOnly='True' VerticalScrollBarVisibility='Auto'
-                             FontFamily='Yekan Bakh FaNum, Yekan Bakh, Consolas, Tahoma' FontWeight='Bold' FontSize='11.5'
+                             FontFamily='Consolas, Yekan Bakh FaNum, Tahoma' FontSize='11.5'
                              FlowDirection='LeftToRight'>
                     <FlowDocument PagePadding='0' LineHeight='18'/>
                 </RichTextBox>
@@ -352,19 +404,26 @@ namespace WindscribeReset
 
             BindControls(root);
             WireEvents();
+            ApplyLanguage();
 
             this.Loaded += delegate { TriggerRefresh(); };
         }
 
         private void BindControls(FrameworkElement root)
         {
+            rootBorder = (Border)root.FindName("RootBorder");
+            mainGrid = (Grid)root.FindName("MainGrid");
             titleBar = (Border)root.FindName("TitleBar");
+            txtAppTitle = (TextBlock)root.FindName("TxtAppTitle");
+            btnLang = (Button)root.FindName("BtnLang");
             btnMin = (Button)root.FindName("BtnMin");
             btnClose = (Button)root.FindName("BtnClose");
             btnRefresh = (Button)root.FindName("BtnRefresh");
 
+            lblAccountKey = (TextBlock)root.FindName("LblAccountKey");
             dotAccount = (Ellipse)root.FindName("DotAccount");
             txtAccountStatus = (TextBlock)root.FindName("TxtAccountStatus");
+            lblRegistryKey = (TextBlock)root.FindName("LblRegistryKey");
             dotRegistry = (Ellipse)root.FindName("DotRegistry");
             txtRegistryStatus = (TextBlock)root.FindName("TxtRegistryStatus");
 
@@ -391,6 +450,11 @@ namespace WindscribeReset
             btnRefresh.Click += delegate { TriggerRefresh(); };
             btnStart.Click += delegate { RunResetAsync(); };
 
+            btnLang.Click += delegate {
+                isPersian = !isPersian;
+                ApplyLanguage();
+            };
+
             btnOpenBackups.Click += delegate {
                 string dir = GetBackupDirectory();
                 if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
@@ -401,8 +465,104 @@ namespace WindscribeReset
                 logsVisible = !logsVisible;
                 logPanel.Visibility = logsVisible ? Visibility.Visible : Visibility.Collapsed;
                 this.Height = logsVisible ? 470 : 315;
-                btnToggleLogs.Content = logsVisible ? "بستن جزئیات" : "جزئیات";
+                btnToggleLogs.Content = logsVisible
+                    ? (isPersian ? "بستن جزئیات" : "Hide details")
+                    : (isPersian ? "جزئیات" : "Details");
             };
+        }
+
+        private string T(string en, string fa)
+        {
+            return isPersian ? fa : en;
+        }
+
+        private void ApplyLanguage()
+        {
+            Dispatcher.BeginInvoke(new Action(delegate {
+                mainGrid.FlowDirection = isPersian ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+                TextElement.SetFontFamily(rootBorder, isPersian ? FontFa : FontEn);
+                TextElement.SetFontWeight(rootBorder, isPersian ? FontWeights.Bold : FontWeights.SemiBold);
+
+                rtbLog.FontFamily = isPersian ? FontFa : new FontFamily("Consolas, Yekan Bakh FaNum, Tahoma");
+                rtbLog.FontWeight = isPersian ? FontWeights.Bold : FontWeights.Normal;
+
+                btnLang.Content = isPersian ? "EN" : "FA";
+                txtAppTitle.Text = T("Windscribe Reset", "ریست ویندسکرایب");
+                lblAccountKey.Text = T("Account:", "اکانت:");
+                lblRegistryKey.Text = T("Registry:", "وضعیت رجیستری:");
+                btnRefresh.ToolTip = T("Refresh", "بروزرسانی");
+                chkBackup.Content = T("Save registry backup", "ذخیره بکاپ رجیستری");
+                btnOpenBackups.Content = T("Backups", "پوشه بکاپ");
+                btnToggleLogs.Content = logsVisible
+                    ? T("Hide details", "بستن جزئیات")
+                    : T("Details", "جزئیات");
+
+                txtStartLabel.Text = isWorking
+                    ? T("Working...", "در حال انجام...")
+                    : T("Reset Windscribe", "شروع عملیات");
+
+                RenderCachedStatus();
+                RenderStepLabel(lastStepCode);
+            }));
+        }
+
+        private void RenderCachedStatus()
+        {
+            switch (lastStatusCode)
+            {
+                case "not_found":
+                    dotAccount.Fill = new SolidColorBrush(ColRed);
+                    txtAccountStatus.Text = T("Windscribe not found", "ویندسکرایب یافت نشد");
+                    break;
+                case "svc_stopped":
+                    dotAccount.Fill = new SolidColorBrush(ColAmber);
+                    txtAccountStatus.Text = T("Service stopped", "سرویس متوقف است");
+                    break;
+                case "timeout":
+                    dotAccount.Fill = new SolidColorBrush(ColAmber);
+                    txtAccountStatus.Text = T("Connecting / timeout", "در حال اتصال / تایم‌اوت");
+                    break;
+                case "logged_in":
+                    dotAccount.Fill = new SolidColorBrush(ColGreen);
+                    txtAccountStatus.Text = string.IsNullOrEmpty(lastConnLocation)
+                        ? T("Logged in", "وارد شده")
+                        : T("Logged in • ", "وارد شده • ") + lastConnLocation;
+                    break;
+                case "logged_out":
+                    dotAccount.Fill = new SolidColorBrush(ColMuted);
+                    txtAccountStatus.Text = T("Logged out", "خارج شده");
+                    break;
+                case "unknown":
+                    dotAccount.Fill = new SolidColorBrush(ColMuted);
+                    txtAccountStatus.Text = T("Unknown", "نامشخص");
+                    break;
+                default:
+                    dotAccount.Fill = new SolidColorBrush(ColMuted);
+                    txtAccountStatus.Text = T("Checking...", "در حال بررسی...");
+                    break;
+            }
+
+            dotRegistry.Fill = new SolidColorBrush(lastRegistryLocked ? ColAmber : ColGreen);
+            txtRegistryStatus.Text = lastRegistryLocked
+                ? T("Record present", "قفل موجود است")
+                : T("Clean", "تمیز");
+        }
+
+        private void RenderStepLabel(string code)
+        {
+            lastStepCode = code;
+            switch (code)
+            {
+                case "ready": txtStepStatus.Text = T("Ready", "آماده"); break;
+                case "not_found": txtStepStatus.Text = T("Windscribe not found.", "ویندسکرایب پیدا نشد."); break;
+                case "logout": txtStepStatus.Text = T("Signing out...", "خروج از اکانت..."); break;
+                case "close": txtStepStatus.Text = T("Closing client...", "بستن کلاینت..."); break;
+                case "clean": txtStepStatus.Text = T("Cleaning registry...", "پاک‌سازی رجیستری..."); break;
+                case "launch": txtStepStatus.Text = T("Launching Windscribe...", "اجرای مجدد ویندسکرایب..."); break;
+                case "done": txtStepStatus.Text = T("Completed.", "انجام شد."); break;
+                case "failed": txtStepStatus.Text = T("Finished with errors.", "با خطا تمام شد."); break;
+                case "error": txtStepStatus.Text = T("Execution error.", "خطا در اجرا."); break;
+            }
         }
 
         private void ResolvePaths()
@@ -496,26 +656,23 @@ namespace WindscribeReset
             }
             catch { }
 
-            string accText = "نامشخص";
-            Color accDot = ColMuted;
+            string code = "unknown";
+            string connLoc = "";
 
             if (string.IsNullOrEmpty(cliPath))
             {
-                accText = "ویندسکرایب یافت نشد";
-                accDot = ColRed;
+                code = "not_found";
             }
             else if (!svcRunning)
             {
-                accText = "سرویس متوقف است";
-                accDot = ColAmber;
+                code = "svc_stopped";
             }
             else
             {
                 CommandResult st = RunCommand(cliPath, "status", 6000);
                 if (st.TimedOut)
                 {
-                    accText = "در حال اتصال / تایم‌اوت";
-                    accDot = ColAmber;
+                    code = "timeout";
                 }
                 else if (!string.IsNullOrEmpty(st.Output))
                 {
@@ -525,26 +682,22 @@ namespace WindscribeReset
 
                     if (loginVal.IndexOf("Logged in", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        accDot = ColGreen;
+                        code = "logged_in";
                         if (connVal.StartsWith("Connected to ", StringComparison.OrdinalIgnoreCase))
-                            accText = "وارد شده • " + connVal.Substring("Connected to ".Length);
-                        else
-                            accText = "وارد شده";
+                            connLoc = connVal.Substring("Connected to ".Length);
                     }
                     else if (loginVal.IndexOf("Logged out", StringComparison.OrdinalIgnoreCase) >= 0)
                     {
-                        accDot = ColMuted;
-                        accText = "خارج شده";
+                        code = "logged_out";
                     }
                 }
             }
 
             Dispatcher.BeginInvoke(new Action(delegate {
-                dotAccount.Fill = new SolidColorBrush(accDot);
-                txtAccountStatus.Text = accText;
-
-                dotRegistry.Fill = new SolidColorBrush(keyExists ? ColAmber : ColGreen);
-                txtRegistryStatus.Text = keyExists ? "قفل موجود است" : "تمیز";
+                lastStatusCode = code;
+                lastConnLocation = connLoc;
+                lastRegistryLocked = keyExists;
+                RenderCachedStatus();
             }));
         }
 
@@ -589,11 +742,11 @@ namespace WindscribeReset
             }));
         }
 
-        private void SetProgress(double val, string status)
+        private void SetProgress(double val, string stepCode)
         {
             Dispatcher.BeginInvoke(new Action(delegate {
                 pbMain.Value = val;
-                txtStepStatus.Text = status;
+                RenderStepLabel(stepCode);
             }));
         }
 
@@ -604,7 +757,9 @@ namespace WindscribeReset
                 btnStart.IsEnabled = !working;
                 btnRefresh.IsEnabled = !working;
                 chkBackup.IsEnabled = !working;
-                txtStartLabel.Text = working ? "در حال انجام..." : "شروع عملیات";
+                txtStartLabel.Text = working
+                    ? T("Working...", "در حال انجام...")
+                    : T("Reset Windscribe", "شروع عملیات");
             }));
         }
 
@@ -624,14 +779,14 @@ namespace WindscribeReset
                     ResolvePaths();
                     if (string.IsNullOrEmpty(cliPath) || string.IsNullOrEmpty(guiPath))
                     {
-                        SetProgress(0, "ویندسکرایب پیدا نشد.");
-                        AppendLog("مسیر نصب Windscribe پیدا نشد.", ColRed);
+                        SetProgress(0, "not_found");
+                        AppendLog(T("Windscribe installation not found.", "مسیر نصب Windscribe پیدا نشد."), ColRed);
                         return;
                     }
 
                     // 1. Logout
-                    SetProgress(20, "خروج از اکانت...");
-                    AppendLog("خروج از اکانت...", ColText);
+                    SetProgress(20, "logout");
+                    AppendLog(T("Signing out...", "خروج از اکانت..."), ColText);
 
                     bool alreadyLoggedOut = false;
                     CommandResult st = RunCommand(cliPath, "status", 3500);
@@ -643,29 +798,29 @@ namespace WindscribeReset
 
                     if (alreadyLoggedOut)
                     {
-                        AppendLog("اکانت از قبل خارج شده بود.", ColGreen);
+                        AppendLog(T("Already logged out.", "اکانت از قبل خارج شده بود."), ColGreen);
                     }
                     else
                     {
                         CommandResult outRes = RunCommand(cliPath, "logout off", 20000);
                         if (!string.IsNullOrEmpty(outRes.Output)) AppendLog(outRes.Output, ColMuted);
-                        if (outRes.TimedOut) AppendLog("زمان خروج به پایان رسید.", ColAmber);
-                        else if (outRes.ExitCode == 0) AppendLog("خروج از اکانت انجام شد.", ColGreen);
+                        if (outRes.TimedOut) AppendLog(T("Logout timed out.", "زمان خروج به پایان رسید."), ColAmber);
+                        else if (outRes.ExitCode == 0) AppendLog(T("Signed out.", "خروج از اکانت انجام شد."), ColGreen);
                         Thread.Sleep(1500);
                     }
 
                     // 2. Close Windscribe cleanly
-                    SetProgress(45, "بستن کلاینت...");
-                    AppendLog("بستن کلاینت Windscribe...", ColText);
+                    SetProgress(45, "close");
+                    AppendLog(T("Closing Windscribe client...", "بستن کلاینت Windscribe..."), ColText);
                     if (!CloseWindscribeCleanly())
                     {
-                        AppendLog("بستن کلاینت با مشکل مواجه شد.", ColRed);
+                        AppendLog(T("Failed to close Windscribe cleanly.", "بستن کلاینت با مشکل مواجه شد."), ColRed);
                         hadFailure = true;
                     }
 
                     // 3. Clean registry record
-                    SetProgress(70, "پاک‌سازی رجیستری...");
-                    AppendLog("پاک‌سازی کلید رجیستری...", ColText);
+                    SetProgress(70, "clean");
+                    AppendLog(T("Cleaning registry record...", "پاک‌سازی کلید رجیستری..."), ColText);
 
                     bool scriptOk = false;
                     if (File.Exists(cleanerScriptPath))
@@ -691,25 +846,25 @@ namespace WindscribeReset
 
                     if (keyStillExists)
                     {
-                        AppendLog("حذف کلید رجیستری ناموفق بود.", ColRed);
+                        AppendLog(T("Registry key removal failed.", "حذف کلید رجیستری ناموفق بود."), ColRed);
                         hadFailure = true;
                     }
                     else
                     {
-                        AppendLog("رجیستری پاک‌سازی شد.", ColGreen);
+                        AppendLog(T("Registry cleaned.", "رجیستری پاک‌سازی شد."), ColGreen);
                     }
                     Thread.Sleep(400);
 
                     // 4. Re-open Windscribe
-                    SetProgress(90, "اجرای مجدد ویندسکرایب...");
-                    AppendLog("اجرای مجدد Windscribe...", ColText);
+                    SetProgress(90, "launch");
+                    AppendLog(T("Launching Windscribe...", "اجرای مجدد Windscribe..."), ColText);
 
                     Process[] existing = Process.GetProcessesByName("Windscribe");
                     if (existing.Length > 0 && existing[0].Responding && existing[0].MainWindowHandle != IntPtr.Zero)
                     {
                         ShowWindow(existing[0].MainWindowHandle, 9);
                         SetForegroundWindow(existing[0].MainWindowHandle);
-                        AppendLog("پنجره Windscribe فعال شد.", ColGreen);
+                        AppendLog(T("Windscribe window activated.", "پنجره Windscribe فعال شد."), ColGreen);
                     }
                     else
                     {
@@ -718,12 +873,12 @@ namespace WindscribeReset
                         StartFreshWindscribe();
                     }
 
-                    SetProgress(100, hadFailure ? "با خطا تمام شد." : "انجام شد.");
+                    SetProgress(100, hadFailure ? "failed" : "done");
                     RefreshStatus();
                 }
                 catch (Exception ex)
                 {
-                    SetProgress(0, "خطا در اجرا.");
+                    SetProgress(0, "error");
                     AppendLog(ex.Message, ColRed);
                 }
                 finally
@@ -814,7 +969,7 @@ namespace WindscribeReset
                 if (Process.GetProcessesByName("Windscribe").Length > 0 && HasGuiNamedPipe())
                     break;
             }
-            AppendLog("Windscribe اجرا شد.", ColGreen);
+            AppendLog(T("Windscribe started.", "Windscribe اجرا شد."), ColGreen);
         }
 
         private void CleanRegistryDirect(bool takeBackup)
