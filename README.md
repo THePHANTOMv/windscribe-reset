@@ -1,58 +1,108 @@
 # Windscribe Reset
 
+![Platform](https://img.shields.io/badge/platform-Windows%2010%20%2F%2011-0078D6.svg)
+![Runtime](https://img.shields.io/badge/runtime-.NET%20Framework%204.x-512BD4.svg)
+![UI](https://img.shields.io/badge/UI-WPF-0A84FF.svg)
+![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)
+[![Release](https://github.com/THePHANTOMv/windscribe-reset/actions/workflows/release.yml/badge.svg)](https://github.com/THePHANTOMv/windscribe-reset/actions)
+[![Latest Release](https://img.shields.io/github/v/release/THePHANTOMv/windscribe-reset?label=release&color=brightgreen)](https://github.com/THePHANTOMv/windscribe-reset/releases/latest)
+
+A lightweight, self-contained Windows desktop utility and PowerShell tool for cleanly signing out of the Windscribe desktop client, clearing its local multi-account registry record with automatic backup, and relaunching the client without single-instance lock conflicts.
+
 [English](#english) · [فارسی](#persian)
 
 ---
 
 <h2 id="english">English</h2>
 
-A lightweight Windows desktop utility (and PowerShell script) that automates resetting a local Windscribe session in one click.
+### Highlights & Capabilities
 
-### What it does
+- **Automated 4-Stage Reset Pipeline:** Executes sign-out (`windscribe-cli logout off`), clean client termination, registry record cleanup, and safe client relaunch in one sequence.
+- **IPC & Named-Pipe Synchronization:** Attempts graceful shutdown via `CloseMainWindow` before forced termination, then polls `\\.\pipe\` until Windscribe's UI IPC pipe clears—eliminating *"Windscribe is already running, but appears to not be responding"* startup dialogs.
+- **Safe Registry Backup & Verification:** Exports a timestamped `.reg` backup to `backups/` prior to deleting `HKCU\Software\Microsoft\Windows\CurrentVersion\NetControlPort`, and verifies deletion afterward.
+- **Bilingual Minimal WPF Interface:** Defaults to English (`EN`) with runtime switching to Persian (`FA` / RTL), collapsible execution details, and an embedded application icon requiring no external assets.
+- **Zero External Dependencies:** Compiles directly with the built-in Windows .NET Framework 4.x compiler (`csc.exe`) and runs natively on Windows 10 and Windows 11.
+- **Scriptable CLI Support:** Ships with `WindscribeReset.ps1` and `WindscribeReset.bat` supporting non-interactive flags (`-CheckOnly`, `-NoBackup`, `-NoLaunch`).
 
-1. **Signs out** of the active Windscribe account using `windscribe-cli.exe logout off`.
-2. **Closes the client cleanly** (`CloseMainWindow`, with a fallback termination) and waits until Windscribe's GUI named pipe is released to prevent *"Windscribe is already running, but appears to not be responding"* errors on relaunch.
-3. **Backs up and removes** the local multi-account detection registry key (`HKCU\Software\Microsoft\Windows\CurrentVersion\NetControlPort`) — saving a timestamped `.reg` backup under `backups/` unless disabled.
-4. **Relaunches `Windscribe.exe`** cleanly so you can sign in with another account.
+---
 
-### Requirements
+### Installation & Usage
 
-- Windows 10 / 11
-- Windscribe Desktop for Windows installed
-- .NET Framework 4.x (pre-installed on Windows)
+#### 1. Pre-built Binary (Recommended)
 
-### Usage
+Download `WindscribeResetApp.exe` (or `WindscribeReset-win-x64.zip`) from the [Releases](https://github.com/THePHANTOMv/windscribe-reset/releases/latest) page and run `WindscribeResetApp.exe`.
 
-- **GUI:** Run `WindscribeResetApp.exe` and click **Reset Windscribe**. Use the top **FA / EN** button to switch between English (default) and Persian.
-- **CLI:** Double-click `WindscribeReset.bat` or run `.\WindscribeReset.ps1` in PowerShell.
+- Click **Reset Windscribe** to run the full reset sequence.
+- Toggle **FA / EN** in the title bar to switch between English and Persian.
+- Uncheck **Save registry backup** if you do not want a `.reg` backup saved before cleanup.
 
-Optional PowerShell flags:
+#### 2. Command-Line / PowerShell
+
+Double-click `WindscribeReset.bat`, or invoke `WindscribeReset.ps1` directly from PowerShell:
 
 ```powershell
-.\WindscribeReset.ps1 -CheckOnly   # Check installation and registry state without making changes
-.\WindscribeReset.ps1 -NoBackup    # Skip saving a .reg backup before deleting the key
-.\WindscribeReset.ps1 -NoLaunch    # Do not relaunch Windscribe after cleanup
+# Standard run (sign out, close client, backup & delete key, relaunch)
+.\WindscribeReset.ps1
+
+# Inspect Windscribe path and registry state without making changes
+.\WindscribeReset.ps1 -CheckOnly
+
+# Skip saving a .reg backup
+.\WindscribeReset.ps1 -NoBackup
+
+# Do not relaunch Windscribe after cleanup
+.\WindscribeReset.ps1 -NoLaunch
 ```
 
-### Build from source
+---
 
-Compiles with the built-in .NET Framework 4.x C# compiler (`csc.exe`), no Visual Studio or external SDK required:
+### Execution Flow
+
+| Stage | Action | Details |
+|---|---|---|
+| **1. Sign Out** | `windscribe-cli.exe logout off` | Skips immediately if status is already `Logged out`; bounded by a 20s timeout. |
+| **2. Client Shutdown** | `CloseMainWindow` + Pipe Drain | Closes `Windscribe.exe` gracefully (with forced fallback), terminates stray `windscribe-cli` processes, and waits for GUI pipes in `\\.\pipe\` to close. |
+| **3. Registry Cleanup** | Backup & Delete `NetControlPort` | Exports `HKCU\Software\Microsoft\Windows\CurrentVersion\NetControlPort` to `backups/netcontrolport-YYYYMMDD-HHMMSS.reg`, deletes the key, and confirms removal. |
+| **4. Relaunch** | Start `Windscribe.exe` | Brings an active window to the foreground or launches a clean instance once IPC pipes are clear. |
+
+---
+
+### Building from Source
+
+No Visual Studio or external SDK is required. On Windows 10/11 with .NET Framework 4.x installed:
 
 ```bat
+git clone https://github.com/THePHANTOMv/windscribe-reset.git
+cd windscribe-reset
 src\build.bat
 ```
 
-### Project layout
+The compiled binary is written to `WindscribeResetApp.exe` in the repository root.
+
+---
+
+### Repository Structure
 
 ```text
-├── WindscribeResetApp.exe    # Standalone WPF GUI executable
-├── WindscribeReset.bat       # One-click CLI launcher
-├── WindscribeReset.ps1       # Core PowerShell automation script
-└── src/
-    ├── WindscribeResetApp.cs # C# / WPF application source
-    ├── app.ico               # Application icon
-    └── build.bat             # Build script
+├── .github/workflows/
+│   └── release.yml           # Automated Windows build and release pipeline
+├── src/
+│   ├── WindscribeResetApp.cs # WPF desktop application source (C#)
+│   ├── app.ico               # Embedded Win32 and WPF application icon
+│   └── build.bat             # Build script using .NET Framework csc.exe
+├── WindscribeResetApp.exe    # Compiled Windows GUI executable
+├── WindscribeReset.ps1       # PowerShell automation script
+├── WindscribeReset.bat       # Batch launcher for CLI execution
+├── LICENSE                   # MIT License
+└── README.md
 ```
+
+---
+
+### Scope & Limitations
+
+- **Local Client State Only:** Removes only the local Windows registry entry under `HKCU`. It does not modify server-side account state, bypass CAPTCHAs, or alter Windscribe binaries.
+- **Windows Only:** Built specifically for Windscribe Desktop on Windows 10 and Windows 11.
 
 ---
 
@@ -60,32 +110,46 @@ src\build.bat
 
 <h2 id="persian">فارسی</h2>
 
-ابزاری سبک برای ویندوز (دارای نسخه گرافیکی و اسکریپت PowerShell) جهت ریست خودکار نشست محلی Windscribe با یک کلیک.
+ابزاری سبک برای ویندوز جهت خروج خودکار از کلاینت دسکتاپ Windscribe، بکاپ‌گیری و پاک‌سازی رکورد محلی رجیستری و اجرای مجدد برنامه بدون بروز خطاهای تداخل نشست.
 
-### این برنامه چه کاری انجام می‌دهد؟
+### ویژگی‌ها و قابلیت‌ها
 
-۱. **خروج از اکانت فعلی** با استفاده از دستور رسمی `windscribe-cli.exe logout off`.
-۲. **بستن ایمن کلاینت** (`CloseMainWindow` و در صورت نیاز بستن کامل پروسه) و انتظار تا آزادشدن Named Pipe رابط کاربری جهت جلوگیری از خطای *"Windscribe is already running, but appears to not be responding"* هنگام اجرای مجدد.
-۳. **پشتیبان‌گیری و حذف کلید رجیستری** مربوط به تشخیص چنداکانته (`HKCU\Software\Microsoft\Windows\CurrentVersion\NetControlPort`) به همراه ذخیره فایل `.reg` در پوشه `backups/`.
-۴. **اجرای مجدد `Windscribe.exe`** به‌صورت تمیز تا آماده ورود به اکانت جدید باشد.
-
-### پیش‌نیازها
-
-- ویندوز ۱۰ یا ۱۱
-- نصب‌بودن کلاینت دسکتاپ Windscribe
-- ‏.NET Framework 4.x (به‌صورت پیش‌فرض روی ویندوز نصب است)
+- **فرآیند ۴ مرحله‌ای خودکار:** خروج از اکانت (`windscribe-cli logout off`)، بستن ایمن کلاینت، پاک‌سازی کلید رجیستری و اجرای مجدد `Windscribe.exe`.
+- **همگام‌سازی IPC و Named Pipe:** ابتدا پنجره ویندسکرایب را به‌صورت ایمن می‌بندد و سپس تا آزادشدن کامل Pipe رابط کاربری در `\\.\pipe\` منتظر می‌ماند تا خطای *"Windscribe is already running, but appears to not be responding"* رخ ندهد.
+- **بکاپ‌گیری امن و راستی‌آزمایی حذف:** پیش از حذف کلید `HKCU\Software\Microsoft\Windows\CurrentVersion\NetControlPort` یک نسخه پشتیبان `.reg` در پوشه `backups/` ذخیره کرده و حذف کلید را تایید می‌کند.
+- **رابط کاربری دوزبانه WPF:** اجرای پیش‌فرض با زبان انگلیسی (`EN`) و امکان تغییر لحظه‌ای به فارسی (`FA` / راست‌به‌چپ)، همراه با بخش کشویی جزئیات و آیکون داخلی بدون نیاز به فایل جانبی.
+- **بدون پیش‌نیاز خارجی:** کامپایل مستقیم با کامپایلر داخلی ویندوز (`.NET Framework 4.x`) و اجرای بومی روی ویندوز ۱۰ و ۱۱.
+- **پشتیبانی از خط فرمان:** همراه با اسکریپت‌های `WindscribeReset.ps1` و `WindscribeReset.bat` و پارامترهای `-CheckOnly`، `-NoBackup` و `-NoLaunch`.
 
 ### نحوه استفاده
 
-- **نسخه گرافیکی:** فایل `WindscribeResetApp.exe` را اجرا کرده و روی **Reset Windscribe** (یا در حالت فارسی **شروع عملیات**) کلیک کنید. با دکمه **FA / EN** در بالای پنجره می‌توانید زبان برنامه را بین انگلیسی (پیش‌فرض) و فارسی تغییر دهید.
-- **نسخه خط فرمان:** فایل `WindscribeReset.bat` را اجرا کنید یا اسکریپت `.\WindscribeReset.ps1` را در PowerShell صدا بزنید.
+۱. فایل `WindscribeResetApp.exe` (یا آرشیو `WindscribeReset-win-x64.zip`) را از بخش [Releases](https://github.com/THePHANTOMv/windscribe-reset/releases/latest) دانلود و اجرا کنید.
+۲. روی **Reset Windscribe** (یا در حالت فارسی **شروع عملیات**) کلیک کنید.
+۳. برای استفاده در ترمینال می‌توانید فایل `WindscribeReset.bat` را اجرا کنید یا از دستور زیر استفاده کنید:
+
+</div>
+
+```powershell
+.\WindscribeReset.ps1
+```
+
+<div dir="rtl">
 
 ### کامپایل از سورس
 
-برای ساخت مجدد فایل اجرایی بدون نیاز به Visual Studio کافیست اسکریپت زیر را اجرا کنید:
+</div>
 
 ```bat
+git clone https://github.com/THePHANTOMv/windscribe-reset.git
+cd windscribe-reset
 src\build.bat
 ```
+
+<div dir="rtl">
+
+### محدودیت‌ها و لایسنس
+
+- این ابزار تنها رکورد محلی زیر شاخه `HKCU` را پاک‌سازی می‌کند و هیچ تغییری در وضعیت سمت سرور یا فایل‌های اجرایی Windscribe ایجاد نمی‌کند.
+- تحت لایسنس [MIT](LICENSE) منتشر شده است.
 
 </div>

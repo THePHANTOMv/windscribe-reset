@@ -1,4 +1,4 @@
-name: Build and Release Portable
+name: Build and Release
 
 on:
   push:
@@ -15,20 +15,60 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Build portable executable
+      - name: Build application
         shell: cmd
         run: call src\build.bat
 
-      - name: Package portable assets
+      - name: Package release assets
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist\WindscribeReset-Portable | Out-Null
-          Copy-Item WindscribeResetApp.exe dist\WindscribeReset-Portable\
-          Copy-Item WindscribeReset.ps1 dist\WindscribeReset-Portable\
-          Copy-Item WindscribeReset.bat dist\WindscribeReset-Portable\
-          Copy-Item README.md dist\WindscribeReset-Portable\
-          Compress-Archive -Path dist\WindscribeReset-Portable\* -DestinationPath dist\WindscribeReset-Portable.zip -Force
+          New-Item -ItemType Directory -Force -Path dist\WindscribeReset | Out-Null
+          Copy-Item WindscribeResetApp.exe dist\WindscribeReset\
+          Copy-Item WindscribeReset.ps1 dist\WindscribeReset\
+          Copy-Item WindscribeReset.bat dist\WindscribeReset\
+          Copy-Item README.md dist\WindscribeReset\
+          Copy-Item LICENSE dist\WindscribeReset\
+          Compress-Archive -Path dist\WindscribeReset\* -DestinationPath dist\WindscribeReset-win-x64.zip -Force
           Copy-Item WindscribeResetApp.exe dist\WindscribeResetApp.exe -Force
+
+      - name: Generate release notes and checksums
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $exeHash = (Get-FileHash dist\WindscribeResetApp.exe -Algorithm SHA256).Hash.ToLowerInvariant()
+          $zipHash = (Get-FileHash dist\WindscribeReset-win-x64.zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          $tpl = @'
+          ## Overview
+
+          Standalone Windows release of **Windscribe Reset** (`__TAG__`), including both the WPF desktop application and PowerShell CLI automation scripts.
+
+          ---
+
+          ## Highlights
+
+          - **Automated 4-Stage Reset:** Signs out via `windscribe-cli logout off`, gracefully closes `Windscribe.exe`, backs up and clears `HKCU\Software\Microsoft\Windows\CurrentVersion\NetControlPort`, and relaunches the client.
+          - **Named-Pipe Synchronization:** Waits for Windscribe UI IPC pipes in `\\.\pipe\` to drain before relaunching, preventing duplicate-instance startup errors.
+          - **Bilingual UI (EN / FA):** Defaults to English (`EN`) with instant switching to Persian (`FA` / RTL) and collapsible execution details.
+          - **Self-Contained Binary:** Single executable with embedded icon and zero external dependencies beyond .NET Framework 4.x (pre-installed on Windows 10/11).
+
+          ---
+
+          ## Included Assets
+
+          - `WindscribeResetApp.exe` — Standalone Windows WPF executable.
+          - `WindscribeReset-win-x64.zip` — Complete archive containing `WindscribeResetApp.exe`, `WindscribeReset.ps1`, `WindscribeReset.bat`, `README.md`, and `LICENSE`.
+
+          ---
+
+          ## Checksums (SHA256)
+
+          ```text
+          __EXE_HASH__  WindscribeResetApp.exe
+          __ZIP_HASH__  WindscribeReset-win-x64.zip
+          ```
+          '@
+          $notes = $tpl.Replace('__TAG__', $tag).Replace('__EXE_HASH__', $exeHash).Replace('__ZIP_HASH__', $zipHash)
+          $notes | Out-File -FilePath dist\release-notes.md -Encoding utf8
 
       - name: Publish GitHub Release
         env:
@@ -36,8 +76,9 @@ jobs:
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
+          gh release delete $tag --yes 2>$null
           gh release create $tag `
             dist\WindscribeResetApp.exe `
-            dist\WindscribeReset-Portable.zip `
-            --title "Windscribe Reset $tag (Portable)" `
-            --notes "Portable Windows release: standalone WindscribeResetApp.exe and WindscribeReset-Portable.zip (GUI + CLI scripts)."
+            dist\WindscribeReset-win-x64.zip `
+            --title "Windscribe Reset $tag" `
+            --notes-file dist\release-notes.md
