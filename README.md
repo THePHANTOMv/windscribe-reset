@@ -35,6 +35,7 @@ Download `WindscribeResetApp.exe` (or `WindscribeReset-win-x64.zip`) from the [R
 - Click **Reset Windscribe** to run the full reset sequence.
 - Toggle **FA / EN** in the title bar to switch between English and Persian.
 - Uncheck **Save registry backup** if you do not want a `.reg` backup saved before cleanup.
+- Once Windscribe relaunches, you do not need to create a standard account with an email or password—go to **Sign Up** → **Hashed**, generate a random key (`↻`), click **Continue**, and complete the CAPTCHA to sign in.
 
 #### 2. Command-Line / PowerShell
 
@@ -124,7 +125,8 @@ The compiled binary is written to `WindscribeResetApp.exe` in the repository roo
 
 ۱. فایل `WindscribeResetApp.exe` (یا آرشیو `WindscribeReset-win-x64.zip`) را از بخش [Releases](https://github.com/THePHANTOMv/windscribe-reset/releases/latest) دانلود و اجرا کنید.
 ۲. روی **Reset Windscribe** (یا در حالت فارسی **شروع عملیات**) کلیک کنید.
-۳. برای استفاده در ترمینال می‌توانید فایل `WindscribeReset.bat` را اجرا کنید یا از دستور زیر استفاده کنید:
+۳. پس از باز شدن مجدد Windscribe، نیازی به ساخت اکانت عادی با ایمیل و رمز عبور نیست؛ وارد بخش **Sign Up** ← **Hashed** شوید، یک کلید تصادفی (`↻`) بسازید، **Continue** را بزنید و با تکمیل کپچا وارد شوید.
+۴. برای استفاده در ترمینال می‌توانید فایل `WindscribeReset.bat` را اجرا کنید یا از دستور زیر استفاده کنید:
 
 </div>
 
