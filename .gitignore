@@ -1,0 +1,13 @@
+# Unrelated workspace files
+*.mp3
+previous_pitch_experiments/
+
+# Sensitive registry backups & nested repo
+backups/
+vpn-bypass/
+*.reg
+
+# Build / temp artifacts
+*.tmp
+*.log
+*.user
