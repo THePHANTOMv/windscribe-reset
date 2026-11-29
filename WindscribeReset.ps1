@@ -15,6 +15,37 @@ if ([string]::IsNullOrWhiteSpace($ScriptDir)) {
     $ScriptDir = (Get-Location).Path
 }
 
+function Test-GuiNamedPipe {
+    try {
+        $pipes = [System.IO.Directory]::GetFiles("\\.\pipe\") | Where-Object {
+            $n = [System.IO.Path]::GetFileName($_)
+            $n -like "Windscribe*" -and $n -ne "WindscribeService"
+        }
+        return (@($pipes).Count -gt 0)
+    } catch {
+        return $false
+    }
+}
+
+function Get-WritableBackupDir {
+    param([string]$Preferred)
+    try {
+        if (-not (Test-Path $Preferred)) {
+            New-Item -ItemType Directory -Force -Path $Preferred | Out-Null
+        }
+        $probe = Join-Path $Preferred (".write_test_" + [guid]::NewGuid().ToString("N"))
+        [System.IO.File]::WriteAllText($probe, "")
+        Remove-Item -Path $probe -Force -ErrorAction SilentlyContinue
+        return $Preferred
+    } catch {
+        $fallback = Join-Path $env:LOCALAPPDATA "WindscribeReset\backups"
+        if (-not (Test-Path $fallback)) {
+            New-Item -ItemType Directory -Force -Path $fallback | Out-Null
+        }
+        return $fallback
+    }
+}
+
 $Candidates = New-Object System.Collections.Generic.List[string]
 $runningProc = Get-Process -Name 'Windscribe' -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($runningProc -and $runningProc.Path) {
@@ -27,6 +58,16 @@ try {
         $Candidates.Add((Split-Path -Parent $appPathKey.'(default)'.Trim('"')))
     }
 } catch {}
+
+foreach ($uninst in @(
+    'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+    'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*'
+)) {
+    Get-ItemProperty -Path $uninst -ErrorAction SilentlyContinue |
+        Where-Object { ($_.DisplayName -like '*Windscribe*' -or $_.PSChildName -like '*Windscribe*') -and $_.InstallLocation } |
+        ForEach-Object { $Candidates.Add($_.InstallLocation.Trim('"')) }
+}
 
 $Candidates.Add("C:\Program Files\Windscribe")
 $Candidates.Add("C:\Program Files (x86)\Windscribe")
@@ -61,7 +102,7 @@ if ($CheckOnly) {
 }
 
 # 1. Logout
-Write-Host "Logging out..."
+Write-Host "Signing out..."
 try {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
     $psi.FileName = $CliPath
@@ -89,15 +130,20 @@ if ($procs.Count -gt 0) {
         if (-not (Get-Process -Name 'Windscribe' -ErrorAction SilentlyContinue)) { break }
         Start-Sleep -Milliseconds 250
     }
-    Get-Process -Name 'Windscribe' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+    $remaining = @(Get-Process -Name 'Windscribe' -ErrorAction SilentlyContinue)
+    foreach ($p in $remaining) {
+        try {
+            Stop-Process -Id $p.Id -Force -ErrorAction Stop
+        } catch {
+            Write-Host "[Error] Failed to close Windscribe (PID $($p.Id)): $($_.Exception.Message)" -ForegroundColor Red
+            Write-Host "If Windscribe is running as Administrator, run this script as Administrator." -ForegroundColor Yellow
+            exit 1
+        }
+    }
 }
 
 for ($w = 0; $w -lt 16; $w++) {
-    $guiPipes = @([System.IO.Directory]::GetFiles("\\.\pipe\") | Where-Object {
-        $n = [System.IO.Path]::GetFileName($_)
-        $n -like "Windscribe*" -and $n -ne "WindscribeService"
-    })
-    if ($guiPipes.Count -eq 0 -and -not (Get-Process -Name 'Windscribe' -ErrorAction SilentlyContinue)) { break }
+    if (-not (Test-GuiNamedPipe) -and -not (Get-Process -Name 'Windscribe' -ErrorAction SilentlyContinue)) { break }
     Start-Sleep -Milliseconds 250
 }
 Start-Sleep -Milliseconds 1200
@@ -115,12 +161,17 @@ if (Test-Path $BypassScript) {
 if (-not $scriptOk -and (Test-Path $PsRegKey)) {
     $backupSuccess = $true
     if (-not $NoBackup) {
-        $backupDir = if (Test-Path $RepoDir) { Join-Path $RepoDir "backups" } else { Join-Path $ScriptDir "backups" }
-        if (-not (Test-Path $backupDir)) { New-Item -ItemType Directory -Force -Path $backupDir | Out-Null }
+        $preferredDir = if (Test-Path $RepoDir) { Join-Path $RepoDir "backups" } else { Join-Path $ScriptDir "backups" }
+        $backupDir = Get-WritableBackupDir -Preferred $preferredDir
         $stamp = (Get-Date).ToString('yyyyMMdd-HHmmss')
         $backupFile = Join-Path $backupDir "netcontrolport-$stamp.reg"
         $null = reg.exe export $RegKey $backupFile /y 2>&1
-        if ($LASTEXITCODE -ne 0 -or -not (Test-Path $backupFile)) { $backupSuccess = $false }
+        if ($LASTEXITCODE -eq 0 -and (Test-Path $backupFile)) {
+            Write-Host "Backup saved: $backupFile" -ForegroundColor Gray
+        } else {
+            Write-Host "[Error] Registry backup failed; deletion aborted." -ForegroundColor Red
+            $backupSuccess = $false
+        }
     }
     if ($backupSuccess) { $null = reg.exe delete $RegKey /f 2>&1 }
 }
@@ -136,6 +187,15 @@ if (-not $NoLaunch) {
     $existing = @(Get-Process -Name 'Windscribe' -ErrorAction SilentlyContinue)
     if ($existing.Count -eq 0) {
         Start-Process -FilePath $GuiPath -WorkingDirectory $WindscribeDir
+        for ($i = 0; $i -lt 15; $i++) {
+            Start-Sleep -Milliseconds 400
+            if ((Get-Process -Name 'Windscribe' -ErrorAction SilentlyContinue) -and (Test-GuiNamedPipe)) { break }
+        }
+        if (-not (Get-Process -Name 'Windscribe' -ErrorAction SilentlyContinue)) {
+            Write-Host "[Warning] Windscribe process did not appear within timeout." -ForegroundColor Yellow
+        }
+    } else {
+        Write-Host "Windscribe is already running." -ForegroundColor Gray
     }
 }
 

@@ -90,7 +90,6 @@ The compiled binary is written to `WindscribeResetApp.exe` in the repository roo
 │   ├── WindscribeResetApp.cs # WPF desktop application source (C#)
 │   ├── app.ico               # Embedded Win32 and WPF application icon
 │   └── build.bat             # Build script using .NET Framework csc.exe
-├── WindscribeResetApp.exe    # Compiled Windows GUI executable
 ├── WindscribeReset.ps1       # PowerShell automation script
 ├── WindscribeReset.bat       # Batch launcher for CLI execution
 ├── LICENSE                   # MIT License

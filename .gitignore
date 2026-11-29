@@ -1,10 +1,10 @@
-# Unrelated workspace files
-*.mp3
-previous_pitch_experiments/
+# Compiled binaries & release artifacts
+WindscribeResetApp.exe
+dist/
+*.zip
 
-# Sensitive registry backups & nested repo
+# Registry backups
 backups/
-vpn-bypass/
 *.reg
 
 # Build / temp artifacts

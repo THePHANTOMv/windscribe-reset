@@ -600,6 +600,16 @@ namespace WindscribeReset
             }
             catch { }
 
+            string[] uninstallRoots = new string[] {
+                @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall",
+                @"SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall"
+            };
+            foreach (string rootPath in uninstallRoots)
+            {
+                AddUninstallInstallLocations(Registry.LocalMachine, rootPath, candidates);
+            }
+            AddUninstallInstallLocations(Registry.CurrentUser, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall", candidates);
+
             candidates.Add(@"C:\Program Files\Windscribe");
             candidates.Add(@"C:\Program Files (x86)\Windscribe");
             candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\Windscribe"));
@@ -619,11 +629,64 @@ namespace WindscribeReset
             }
         }
 
+        private void AddUninstallInstallLocations(RegistryKey hive, string rootPath, List<string> candidates)
+        {
+            try
+            {
+                using (RegistryKey rk = hive.OpenSubKey(rootPath))
+                {
+                    if (rk == null) return;
+                    foreach (string sub in rk.GetSubKeyNames())
+                    {
+                        using (RegistryKey sk = rk.OpenSubKey(sub))
+                        {
+                            if (sk == null) continue;
+                            object disp = sk.GetValue("DisplayName");
+                            string dispStr = disp != null ? disp.ToString() : "";
+                            if (sub.IndexOf("Windscribe", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                dispStr.IndexOf("Windscribe", StringComparison.OrdinalIgnoreCase) >= 0)
+                            {
+                                object loc = sk.GetValue("InstallLocation");
+                                if (loc != null && !string.IsNullOrEmpty(loc.ToString()))
+                                    candidates.Add(loc.ToString().Trim('"'));
+                            }
+                        }
+                    }
+                }
+            }
+            catch { }
+        }
+
         private string GetBackupDirectory()
         {
-            if (Directory.Exists(repoDir))
-                return Path.Combine(repoDir, "backups");
-            return Path.Combine(appDir, "backups");
+            string preferred = Directory.Exists(repoDir)
+                ? Path.Combine(repoDir, "backups")
+                : Path.Combine(appDir, "backups");
+
+            if (IsDirectoryWritable(preferred))
+                return preferred;
+
+            return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "WindscribeReset",
+                "backups");
+        }
+
+        private bool IsDirectoryWritable(string dir)
+        {
+            try
+            {
+                if (!Directory.Exists(dir))
+                    Directory.CreateDirectory(dir);
+                string probe = Path.Combine(dir, ".write_test_" + Guid.NewGuid().ToString("N"));
+                File.WriteAllText(probe, "");
+                File.Delete(probe);
+                return true;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private void TriggerRefresh()
@@ -913,9 +976,15 @@ namespace WindscribeReset
                 Thread.Sleep(250);
             }
 
+            bool accessDenied = false;
             foreach (Process p in Process.GetProcessesByName("Windscribe"))
             {
-                try { p.Kill(); p.WaitForExit(3500); } catch { }
+                try { p.Kill(); p.WaitForExit(3500); }
+                catch (Exception ex)
+                {
+                    accessDenied = true;
+                    AppendLog(T("Close error: ", "خطا در بستن کلاینت: ") + ex.Message, ColAmber);
+                }
             }
 
             for (int w = 0; w < 12; w++)
@@ -926,7 +995,12 @@ namespace WindscribeReset
 
             WaitForGuiPipeClear(4000);
             Thread.Sleep(1200);
-            return (Process.GetProcessesByName("Windscribe").Length == 0);
+            bool closed = (Process.GetProcessesByName("Windscribe").Length == 0);
+            if (!closed && accessDenied)
+            {
+                AppendLog(T("Windscribe may be running as Administrator. Run this tool as Administrator.", "احتمالاً Windscribe با دسترسی ادمین باز است؛ این برنامه را Run as Administrator اجرا کنید."), ColRed);
+            }
+            return closed;
         }
 
         private bool HasGuiNamedPipe()
@@ -985,15 +1059,30 @@ namespace WindscribeReset
             if (takeBackup)
             {
                 string backupsDir = GetBackupDirectory();
-                if (!Directory.Exists(backupsDir)) Directory.CreateDirectory(backupsDir);
+                try
+                {
+                    if (!Directory.Exists(backupsDir)) Directory.CreateDirectory(backupsDir);
+                }
+                catch (Exception ex)
+                {
+                    AppendLog(T("Cannot create backup directory: ", "خطا در ساخت پوشه بکاپ: ") + ex.Message, ColRed);
+                    return;
+                }
                 string stamp = DateTime.Now.ToString("yyyyMMdd-HHmmss");
                 string backupFile = Path.Combine(backupsDir, string.Format("netcontrolport-{0}.reg", stamp));
 
                 CommandResult exp = RunCommand("reg.exe", string.Format("export \"{0}\" \"{1}\" /y", regKey, backupFile), 5000);
-                if (exp.ExitCode != 0 || !File.Exists(backupFile)) return;
+                if (exp.ExitCode != 0 || !File.Exists(backupFile))
+                {
+                    AppendLog(T("Registry backup failed; deletion aborted.", "ذخیره بکاپ رجیستری ناموفق بود؛ حذف متوقف شد."), ColRed);
+                    return;
+                }
+                AppendLog(T("Backup saved: ", "بکاپ ذخیره شد: ") + backupFile, ColMuted);
             }
 
-            RunCommand("reg.exe", string.Format("delete \"{0}\" /f", regKey), 5000);
+            CommandResult del = RunCommand("reg.exe", string.Format("delete \"{0}\" /f", regKey), 5000);
+            if (del.ExitCode != 0 && !string.IsNullOrEmpty(del.Error))
+                AppendLog(T("Registry delete error: ", "خطا در حذف رجیستری: ") + del.Error, ColRed);
         }
 
         private CommandResult RunCommand(string exe, string args, int timeoutMs)
