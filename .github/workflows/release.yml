@@ -1,0 +1,43 @@
+name: Build and Release Portable
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build portable executable
+        shell: cmd
+        run: call src\build.bat
+
+      - name: Package portable assets
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist\WindscribeReset-Portable | Out-Null
+          Copy-Item WindscribeResetApp.exe dist\WindscribeReset-Portable\
+          Copy-Item WindscribeReset.ps1 dist\WindscribeReset-Portable\
+          Copy-Item WindscribeReset.bat dist\WindscribeReset-Portable\
+          Copy-Item README.md dist\WindscribeReset-Portable\
+          Compress-Archive -Path dist\WindscribeReset-Portable\* -DestinationPath dist\WindscribeReset-Portable.zip -Force
+          Copy-Item WindscribeResetApp.exe dist\WindscribeResetApp.exe -Force
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          gh release create $tag `
+            dist\WindscribeResetApp.exe `
+            dist\WindscribeReset-Portable.zip `
+            --title "Windscribe Reset $tag (Portable)" `
+            --notes "Portable Windows release: standalone WindscribeResetApp.exe and WindscribeReset-Portable.zip (GUI + CLI scripts)."

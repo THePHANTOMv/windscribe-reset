@@ -391,11 +391,11 @@ namespace WindscribeReset
 
             try
             {
-                string iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "src", "app.ico");
-                if (!File.Exists(iconPath))
-                    iconPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "app.ico");
-                if (File.Exists(iconPath))
-                    this.Icon = new System.Windows.Media.Imaging.BitmapImage(new Uri(iconPath));
+                using (Stream iconStream = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("app.ico"))
+                {
+                    if (iconStream != null)
+                        this.Icon = System.Windows.Media.Imaging.BitmapFrame.Create(iconStream);
+                }
             }
             catch { }
 
